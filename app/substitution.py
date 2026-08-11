@@ -1,5 +1,6 @@
 import asyncio
 import re
+from decimal import Decimal
 
 from pydantic import BaseModel
 
@@ -166,7 +167,7 @@ async def find_substitute(
         merchant=domain,
         handle=match.best_match_handle,
         shopify_variant_id=str(variant["id"]),
-        price_paise=int(float(variant["price"]) * 100),
+        price_paise=int(Decimal(str(variant["price"])) * 100),
         title=title,
         brand=brand,
         match=match,

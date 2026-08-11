@@ -366,9 +366,17 @@ async def handle_text_message(user_phone: str, chat_id: str, text: str) -> None:
 
     if text_lower.startswith("refill "):
         rest = text_lower.removeprefix("refill ").strip()
-        qty_match = re.search(r"[x×]\s*(\d+)$", rest)
-        quantity = int(qty_match.group(1)) if qty_match else 1
-        label_query = re.sub(r"[x×]\s*\d+$", "", rest).strip()
+        trailing_qty = re.search(r"[x×]\s*(\d+)$", rest)
+        leading_qty = re.match(r"(\d+)\s*[x×]\s*", rest)
+        if trailing_qty:
+            quantity = int(trailing_qty.group(1))
+            label_query = re.sub(r"[x×]\s*\d+$", "", rest).strip()
+        elif leading_qty:
+            quantity = int(leading_qty.group(1))
+            label_query = rest[leading_qty.end():].strip()
+        else:
+            quantity = 1
+            label_query = rest
 
         shelf_item = find_shelf_item(user_phone, label_query)
         if shelf_item is None:

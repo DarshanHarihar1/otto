@@ -729,6 +729,53 @@ async def test_handle_text_message_refill_with_quantity_charges_total():
     )
 
 
+async def test_handle_text_message_refill_with_leading_quantity_charges_total():
+    # Regression: "refill 2x trimmer" used to leave "2x" stuck on the label
+    # query ("2x trimmer"), so the shelf lookup never matched anything.
+    from app.orchestrator import handle_text_message
+    from app.prava import PaymentResult
+    from app.shelf import ShelfItem
+
+    shelf = ShelfItem(
+        item_id="item-uuid-1",
+        brand="Bombay Shaving Company",
+        product="Power Play NXT Trimmer",
+        merchant="bombayshavingcompany.com",
+        shopify_variant_id="44818728616090",
+        last_price_paise=59900,
+        mandate_id="mdt_123",
+    )
+    mock_get_conn, mock_cur = _mock_db()
+    mock_cur.fetchone.return_value = None
+    with (
+        patch("app.orchestrator.get_conn", mock_get_conn),
+        patch("app.orchestrator._ensure_user", return_value="user-uuid-1"),
+        patch("app.orchestrator.find_shelf_item", return_value=shelf) as mock_shelf,
+        patch(
+            "app.orchestrator.charge_mandate",
+            AsyncMock(
+                return_value=PaymentResult(
+                    status="awaiting_result",
+                    card_number="4111",
+                    cvv="123",
+                    expiry="12/2030",
+                    txn_ref_id="txn_1",
+                )
+            ),
+        ) as mock_charge,
+        patch("app.orchestrator.send_text", AsyncMock()) as mock_send,
+    ):
+        await handle_text_message(
+            settings.demo_user_phone, "chat1", "refill 2x trimmer"
+        )
+
+    mock_shelf.assert_called_once_with(settings.demo_user_phone, "trimmer")
+    mock_charge.assert_awaited_once_with("mdt_123", 119800)
+    mock_send.assert_awaited_once_with(
+        "chat1", "on it — ₹1198, same as last time"
+    )
+
+
 async def test_handle_text_message_refill_over_cap_sends_card_network_decline():
     from app.mandates import MandateCapExceeded
     from app.orchestrator import handle_text_message
