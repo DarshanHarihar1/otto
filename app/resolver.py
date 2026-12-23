@@ -124,7 +124,12 @@ async def _quote_for_handle(
     handle: str,
     identification: Identification,
 ) -> Quote | None:
-    product = await get_product(domain, handle)
+    try:
+        product = await get_product(domain, handle)
+    except Exception:
+        # Stale/removed handle (404) or a timed-out store: treat as no
+        # quote rather than failing the whole photo pipeline.
+        return None
     variants = product.get("variants", [])
     if not variants:
         return None
