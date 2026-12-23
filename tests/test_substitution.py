@@ -1,5 +1,7 @@
 from unittest.mock import AsyncMock, patch
 
+import httpx
+
 from app.luna import VariantMatch
 from app.registry import Registry
 from app.substitution import (
@@ -197,4 +199,51 @@ async def test_weak_similarity_below_floor_offers_nothing():
         patch("app.substitution.match_substitute", AsyncMock(return_value=fake_match)),
     ):
         offer = await find_substitute(identification, SKINCARE_REGISTRY)
+    assert offer is None
+
+
+async def test_find_substitute_returns_none_when_product_fetch_404s():
+    identification = Identification(
+        object_type="bottle",
+        brand="Dove",
+        product="Moisturizer",
+        variant="50ml",
+        category="Beauty & Personal Care/Skin Care",
+        search_terms=["moisturizer fragrance free"],
+        confidence=0.9,
+        reasoning="clear label",
+        missing_info=None,
+        suggested_photo=None,
+    )
+    fake_match = VariantMatch(
+        best_match_handle="moisturizer-50ml",
+        similarity=0.75,
+        shared_attributes=["moisturizer"],
+        differences=["different brand"],
+        one_line_pitch="Same job, different brand.",
+    )
+    request = httpx.Request(
+        "GET", "https://beminimalist.co/products/moisturizer-50ml.json"
+    )
+    response = httpx.Response(404, request=request)
+    not_found = httpx.HTTPStatusError(
+        "404 Not Found", request=request, response=response
+    )
+    with (
+        patch(
+            "app.substitution.search_suggest",
+            AsyncMock(
+                return_value=[
+                    {"handle": "moisturizer-50ml", "title": "Moisturizer 50ml"}
+                ]
+            ),
+        ),
+        patch("app.substitution.match_substitute", AsyncMock(return_value=fake_match)),
+        patch(
+            "app.substitution.get_product",
+            AsyncMock(side_effect=not_found),
+        ),
+    ):
+        offer = await find_substitute(identification, SKINCARE_REGISTRY)
+
     assert offer is None

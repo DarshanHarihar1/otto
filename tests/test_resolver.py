@@ -1,6 +1,8 @@
 from unittest.mock import AsyncMock, patch
 from types import SimpleNamespace
 
+import httpx
+
 from app.luna import VariantMatch
 from app.registry import Registry
 from app.resolver import resolve
@@ -545,3 +547,35 @@ async def test_search_domain_merges_hits_across_queries():
         "brightening-body-wash",
     ]
     assert mock_search.await_count == 2
+
+
+async def test_resolve_returns_none_when_product_fetch_404s():
+    request = httpx.Request(
+        "GET", "https://beminimalist.co/products/sal-serum.json"
+    )
+    response = httpx.Response(404, request=request)
+    not_found = httpx.HTTPStatusError(
+        "404 Not Found", request=request, response=response
+    )
+    with (
+        patch(
+            "app.resolver.search_suggest",
+            AsyncMock(
+                return_value=[
+                    {
+                        "handle": "sal-serum",
+                        "title": "Salicylic Acid 2% Serum",
+                        "vendor": "Minimalist",
+                    }
+                ]
+            ),
+        ),
+        patch("app.resolver.match_variant", AsyncMock(return_value=_match())),
+        patch(
+            "app.resolver.get_product",
+            AsyncMock(side_effect=not_found),
+        ),
+    ):
+        quote = await resolve(_identification(), REGISTRY)
+
+    assert quote is None

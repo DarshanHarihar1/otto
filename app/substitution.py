@@ -159,7 +159,12 @@ async def find_substitute(
     domain = next(
         d for d, c in all_candidates if c.get("handle") == match.best_match_handle
     )
-    product = await get_product(domain, match.best_match_handle)
+    try:
+        product = await get_product(domain, match.best_match_handle)
+    except Exception:
+        # Stale/removed handle (404) or a timed-out store: treat as no
+        # substitute rather than failing the whole photo pipeline.
+        return None
     variant = product["variants"][0]
     title = (product.get("title") or match.best_match_handle).strip()
     brand = (product.get("vendor") or domain).strip()
